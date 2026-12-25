@@ -108,16 +108,21 @@ sents.forEach((s,i)=>{
   span.className="sent";span.id="s"+i;span.innerHTML=kwHtml(s.text,s.keywords)+" ";
   curP.appendChild(span);s.el=span;
 });
+function centerOn(el){
+  // 레이아웃 확정 후 현재 문장을 화면 가운데 밴드 안에 확실히 넣는다
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const r=el.getBoundingClientRect(),br=book.getBoundingClientRect();
+    const target=r.top-br.top-br.height/2+r.height/2;
+    if(Math.abs(target)>4)book.scrollBy({top:target,behavior:"smooth"});
+  }));
+}
 let playing=false,chunkIdx=0,curIdx=-1,demoT=0,demoTimer=null,follow=true,followTimer=null;
 function setNow(i){
   if(i===curIdx)return;curIdx=i;
   sents.forEach((s,j)=>{s.el.classList.toggle("now",j===i);s.el.classList.toggle("read",j<i);});
   if(i>=0){
     statusEl.textContent=`${sents[i].ci+1} / ${READING.chunks.length} 조각 · ${i+1} / ${sents.length} 문장`;
-    if(follow){
-      const r=sents[i].el.getBoundingClientRect(),br=book.getBoundingClientRect();
-      book.scrollBy({top:r.top-br.top-br.height*0.42,behavior:"smooth"});
-    }
+    if(follow)centerOn(sents[i].el);
   }
 }
 function sentenceAt(ci,t){
@@ -159,6 +164,8 @@ function stopAll(msg){
 playBtn.addEventListener("click",()=>{
   if(playing){pausePlayback();return;}
   if(curIdx===-1)loadChunk(0,false);
+  follow=true;resumeBtn.style.display="none";
+  if(curIdx>=0)centerOn(sents[curIdx].el);
   startPlayback();
 });
 audio.addEventListener("timeupdate",()=>{if(playing)setNow(sentenceAt(chunkIdx,audio.currentTime));});
@@ -173,6 +180,7 @@ resumeBtn.addEventListener("click",()=>{
   follow=true;resumeBtn.style.display="none";
   if(curIdx>=0){const i=curIdx;curIdx=-1;setNow(i);}
 });
+window.addEventListener("resize",()=>{if(follow&&curIdx>=0)centerOn(sents[curIdx].el);});
 </script>
 </body>
 </html>
