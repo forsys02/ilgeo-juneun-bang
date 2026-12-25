@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>읽어 주는 방 — 샘플</title>
+<style>
+  :root{--bg:#f7f1e5;--paper:#fffaf0;--ink:#2b2620;--muted:#8a7f6e;--accent:#c7512c;--hl:#f6dfae;--kw:#b23c17}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:Georgia,"Noto Serif KR","Apple SD Gothic Neo",serif;display:flex;flex-direction:column;height:100dvh}
+  header{padding:14px 20px 8px;text-align:center}
+  header h1{font-size:17px;margin:0;font-weight:700}
+  header .source{font-size:12.5px;color:var(--muted);margin-top:4px}
+  header .source a{color:var(--muted)}
+  #book{flex:1;overflow-y:auto;padding:10px 22px 40vh;scroll-behavior:smooth}
+  #book .page{max-width:680px;margin:0 auto;background:var(--paper);border-radius:6px;padding:28px 26px;box-shadow:0 2px 14px rgba(60,45,20,.10)}
+  #book p{font-size:15.5px;line-height:1.95;text-align:justify;margin:0 0 1em;word-break:keep-all}
+  .sent{border-radius:3px;padding:1px 0;transition:background .3s,color .3s,opacity .3s}
+  .sent.read{opacity:.42}
+  .sent.now{background:var(--hl)}
+  .kw{font-weight:700;color:var(--kw)}
+  #bar{display:flex;align-items:center;gap:14px;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid #e7dcc6}
+  #play{width:52px;height:52px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:20px;cursor:pointer;flex:none}
+  #play:active{transform:scale(.96)}
+  #status{flex:1;font-size:13px;color:var(--muted);font-family:system-ui,sans-serif}
+  #speed{font-size:14px;padding:6px;border-radius:8px;border:1px solid #d9cbae;background:#fff}
+  #resume{display:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div class="source" id="source"></div>
+</header>
+<main id="book"><div class="page" id="page"></div></main>
+<div id="bar">
+  <button id="play" aria-label="재생">▶</button>
+  <div id="status">재생 버튼을 누르면 읽어 드려요</div>
+  <button id="resume">읽는 곳으로</button>
+  <select id="speed" aria-label="속도">
+    <option value="0.9">0.9배</option>
+    <option value="1" selected>1.0배</option>
+    <option value="1.1">1.1배</option>
+    <option value="1.25">1.25배</option>
+    <option value="1.5">1.5배</option>
+  </select>
+</div>
+<audio id="audio" preload="auto"></audio>
+<script>
+/* ===== 읽기 데이터: 새 읽기를 만들 때 이 부분만 교체 =====
+   chunks[].audio    : 같은 폴더의 mp3 파일명 (조각 순서대로 재생)
+   chunks[].duration : 조각 길이(초). 문장 start/end가 없으면 글자 수 비율로 나눈다
+   sentences[].start/end : 조각 오디오 안에서의 문장 구간(초, 선택)
+   sentences[].keywords  : 굵게 색칠할 핵심 단어
+   sentences[].para      : true면 새 문단 시작
+   demo:true 면 오디오 없이 타이머로 진행(샘플 확인용) */
+const READING = {
+  title: "샘플 — 읽어 주는 방",
+  source: { label: "구조 확인용 샘플입니다", url: "" },
+  demo: true,
+  chunks: [
+    { audio: "chunk-001.mp3", duration: 14, sentences: [
+      { text: "이 페이지는 읽어 주는 방의 공유 페이지 샘플입니다.", keywords: ["공유 페이지"], start: 0, end: 4.5, para: true },
+      { text: "재생 버튼을 한 번 누르면 미리 만들어 둔 음성이 재생되고, 지금 읽고 있는 문장에 하이라이트가 걸립니다.", keywords: ["하이라이트"], start: 4.5, end: 9.5 },
+      { text: "문장이 넘어갈 때마다 텍스트가 자동으로 스크롤되어 읽는 부분이 화면 가운데에 머뭅니다.", keywords: ["자동으로 스크롤"], start: 9.5, end: 14 }
+    ]},
+    { audio: "chunk-002.mp3", duration: 13, sentences: [
+      { text: "각 문장의 핵심 단어는 굵은 폰트에 진한 색으로 표시되고, 이미 읽은 부분은 흐려집니다.", keywords: ["핵심 단어"], start: 0, end: 6, para: true },
+      { text: "실제 공유 페이지에서는 이 자리에 게시판 글의 본문과 아리아 목소리 mp3가 들어갑니다.", keywords: ["아리아 목소리"], start: 6, end: 13 }
+    ]}
+  ]
+};
+/* ===== 여기부터 플레이어 (수정 불필요) ===== */
+const $=id=>document.getElementById(id);
+const book=$("book"),page=$("page"),audio=$("audio"),playBtn=$("play"),statusEl=$("status"),speedEl=$("speed"),resumeBtn=$("resume");
+document.title=READING.title;$("title").textContent=READING.title;
+if(READING.source&&READING.source.label){
+  $("source").innerHTML=READING.source.url?`출처: <a href="${READING.source.url}" target="_blank" rel="noopener"></a>`:"";
+  if(READING.source.url)$("source").querySelector("a").textContent=READING.source.label;
+  else $("source").textContent=READING.source.label;
+}
+const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function kwHtml(text,kws){
+  let out=esc(text);
+  (kws||[]).slice().sort((a,b)=>b.length-a.length).forEach(k=>{
+    if(k)out=out.split(esc(k)).join(`<strong class="kw">${esc(k)}</strong>`);
+  });
+  return out;
+}
+// 문장 펼치기 + 타이밍 보정
+const sents=[];
+READING.chunks.forEach((ch,ci)=>{
+  const total=ch.duration||ch.sentences.reduce((a,s)=>a+(s.end||0),0)||ch.sentences.length*4;
+  const chars=ch.sentences.reduce((a,s)=>a+s.text.length,0)||1;
+  let acc=0;
+  ch.sentences.forEach(s=>{
+    const dur=total*s.text.length/chars;
+    sents.push({ci,text:s.text,keywords:s.keywords,para:!!s.para,
+      start:(s.start!=null?s.start:acc),end:(s.end!=null?s.end:acc+dur)});
+    acc+=dur;
+  });
+});
+let curP=null;
+sents.forEach((s,i)=>{
+  if(s.para||!curP){curP=document.createElement("p");page.appendChild(curP);}
+  const span=document.createElement("span");
+  span.className="sent";span.id="s"+i;span.innerHTML=kwHtml(s.text,s.keywords)+" ";
+  curP.appendChild(span);s.el=span;
+});
+let playing=false,chunkIdx=0,curIdx=-1,demoT=0,demoTimer=null,follow=true,followTimer=null;
+function setNow(i){
+  if(i===curIdx)return;curIdx=i;
+  sents.forEach((s,j)=>{s.el.classList.toggle("now",j===i);s.el.classList.toggle("read",j<i);});
+  if(i>=0){
+    statusEl.textContent=`${sents[i].ci+1} / ${READING.chunks.length} 조각 · ${i+1} / ${sents.length} 문장`;
+    if(follow){
+      const r=sents[i].el.getBoundingClientRect(),br=book.getBoundingClientRect();
+      book.scrollBy({top:r.top-br.top-br.height*0.42,behavior:"smooth"});
+    }
+  }
+}
+function sentenceAt(ci,t){
+  let idx=-1;
+  sents.forEach((s,i)=>{if(s.ci===ci&&t>=s.start)idx=i;});
+  return idx;
+}
+function loadChunk(ci,autoplay){
+  chunkIdx=ci;demoT=0;
+  if(ci>=READING.chunks.length){stopAll("다 읽었어요");return;}
+  if(!READING.demo){audio.src=READING.chunks[ci].audio;audio.playbackRate=parseFloat(speedEl.value);}
+  setNow(sentenceAt(ci,0));
+  if(autoplay)startPlayback();
+}
+function startPlayback(){
+  playing=true;playBtn.textContent="⏸";playBtn.setAttribute("aria-label","일시정지");
+  if(READING.demo){
+    clearInterval(demoTimer);
+    demoTimer=setInterval(()=>{
+      demoT+=0.2*parseFloat(speedEl.value);
+      const dur=READING.chunks[chunkIdx].duration||0;
+      if(demoT>=dur){loadChunk(chunkIdx+1,true);return;}
+      setNow(sentenceAt(chunkIdx,demoT));
+    },200);
+  }else{
+    audio.play().catch(()=>{statusEl.textContent="음성 파일을 불러오지 못했어요";pausePlayback();});
+  }
+}
+function pausePlayback(){
+  playing=false;playBtn.textContent="▶";playBtn.setAttribute("aria-label","재생");
+  clearInterval(demoTimer);if(!READING.demo)audio.pause();
+}
+function stopAll(msg){
+  pausePlayback();chunkIdx=0;demoT=0;curIdx=-1;
+  sents.forEach(s=>s.el.classList.remove("now","read"));
+  statusEl.textContent=msg||"재생 버튼을 누르면 읽어 드려요";
+  book.scrollTo({top:0,behavior:"smooth"});
+}
+playBtn.addEventListener("click",()=>{
+  if(playing){pausePlayback();return;}
+  if(curIdx===-1)loadChunk(0,false);
+  startPlayback();
+});
+audio.addEventListener("timeupdate",()=>{if(playing)setNow(sentenceAt(chunkIdx,audio.currentTime));});
+audio.addEventListener("ended",()=>loadChunk(chunkIdx+1,true));
+speedEl.addEventListener("change",()=>{audio.playbackRate=parseFloat(speedEl.value);});
+["wheel","touchmove"].forEach(ev=>book.addEventListener(ev,()=>{
+  follow=false;resumeBtn.style.display="inline-block";
+  clearTimeout(followTimer);
+  followTimer=setTimeout(()=>{follow=true;resumeBtn.style.display="none";},5000);
+},{passive:true}));
+resumeBtn.addEventListener("click",()=>{
+  follow=true;resumeBtn.style.display="none";
+  if(curIdx>=0){const i=curIdx;curIdx=-1;setNow(i);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>읽어 주는 방 — 공유 읽기</title>
+<style>
+  body{margin:0;background:#f7f1e5;color:#2b2620;font-family:Georgia,"Noto Serif KR",serif}
+  main{max-width:680px;margin:0 auto;padding:36px 22px}
+  h1{font-size:22px;text-align:center}
+  p.sub{text-align:center;color:#8a7f6e;font-size:14px;line-height:1.7}
+  ul{list-style:none;padding:0;margin-top:28px}
+  li{background:#fffaf0;border:1px solid #e7dcc6;border-radius:10px;padding:16px 18px;margin-bottom:12px}
+  li a{color:#2b2620;text-decoration:none;font-size:16px;font-weight:700}
+  li .date{display:block;color:#8a7f6e;font-size:12.5px;margin-top:5px;font-family:system-ui,sans-serif}
+  .empty{text-align:center;color:#8a7f6e;margin-top:40px}
+</style>
+</head>
+<body>
+<main>
+  <h1>읽어 주는 방</h1>
+  <p class="sub">공유된 읽기를 눌러 재생하면<br>음성과 함께 문장이 따라갑니다.</p>
+  <ul id="list"></ul>
+  <p class="empty" id="empty" hidden>아직 공유된 읽기가 없어요.</p>
+</main>
+<script>
+fetch("readings.json").then(r=>r.json()).then(items=>{
+  const list=document.getElementById("list");
+  if(!items.length)document.getElementById("empty").hidden=false;
+  items.forEach(it=>{
+    const li=document.createElement("li");
+    const a=document.createElement("a");
+    a.href="readings/"+it.slug+"/";a.textContent=it.title;
+    li.appendChild(a);
+    if(it.date){const d=document.createElement("span");d.className="date";d.textContent=it.date;li.appendChild(d);}
+    list.appendChild(li);
+  });
+}).catch(()=>{document.getElementById("empty").hidden=false;});
+</script>
+</body>
+</html>
