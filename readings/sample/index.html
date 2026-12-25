@@ -23,6 +23,8 @@
   #bar{display:flex;align-items:center;gap:14px;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid #e7dcc6}
   #play{width:52px;height:52px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:20px;cursor:pointer;flex:none}
   #play:active{transform:scale(.96)}
+  #next{border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:999px;padding:9px 13px;font-size:13.5px;cursor:pointer;flex:none}
+  #next:active{transform:scale(.96)}
   #status{flex:1;font-size:13px;color:var(--muted);font-family:system-ui,sans-serif}
   #speed{font-size:14px;padding:6px;border-radius:8px;border:1px solid #d9cbae;background:#fff}
   #resume{display:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer}
@@ -36,6 +38,7 @@
 <main id="book"><div class="page" id="page"></div></main>
 <div id="bar">
   <button id="play" aria-label="재생">▶</button>
+  <button id="next" aria-label="다음 문장으로 넘기기">⏭ 다음 문장</button>
   <div id="status">재생 버튼을 누르면 읽어 드려요</div>
   <button id="resume">읽는 곳으로</button>
   <select id="speed" aria-label="속도">
@@ -73,7 +76,7 @@ const READING = {
 };
 /* ===== 여기부터 플레이어 (수정 불필요) ===== */
 const $=id=>document.getElementById(id);
-const book=$("book"),page=$("page"),audio=$("audio"),playBtn=$("play"),statusEl=$("status"),speedEl=$("speed"),resumeBtn=$("resume");
+const book=$("book"),page=$("page"),audio=$("audio"),playBtn=$("play"),nextBtn=$("next"),statusEl=$("status"),speedEl=$("speed"),resumeBtn=$("resume");
 document.title=READING.title;$("title").textContent=READING.title;
 if(READING.source&&READING.source.label){
   $("source").innerHTML=READING.source.url?`출처: <a href="${READING.source.url}" target="_blank" rel="noopener"></a>`:"";
@@ -116,7 +119,7 @@ function centerOn(el){
     if(Math.abs(target)>4)book.scrollBy({top:target,behavior:"smooth"});
   }));
 }
-let playing=false,chunkIdx=0,curIdx=-1,demoT=0,demoTimer=null,follow=true,followTimer=null;
+let playing=false,chunkIdx=0,curIdx=-1,demoT=0,demoTimer=null,follow=true,followTimer=null,pendingSeek=null;
 function setNow(i){
   if(i===curIdx)return;curIdx=i;
   sents.forEach((s,j)=>{s.el.classList.toggle("now",j===i);s.el.classList.toggle("read",j<i);});
@@ -131,7 +134,7 @@ function sentenceAt(ci,t){
   return idx;
 }
 function loadChunk(ci,autoplay){
-  chunkIdx=ci;demoT=0;
+  chunkIdx=ci;demoT=0;pendingSeek=null;
   if(ci>=READING.chunks.length){stopAll("다 읽었어요");return;}
   if(!READING.demo){audio.src=READING.chunks[ci].audio;audio.playbackRate=parseFloat(speedEl.value);}
   setNow(sentenceAt(ci,0));
@@ -161,6 +164,24 @@ function stopAll(msg){
   statusEl.textContent=msg||"재생 버튼을 누르면 읽어 드려요";
   book.scrollTo({top:0,behavior:"smooth"});
 }
+function goSentence(i){
+  if(i>=sents.length){stopAll("다 읽었어요");return;}
+  const wasPlaying=playing,target=sents[i];
+  follow=true;resumeBtn.style.display="none";
+  const chunkChanged=(target.ci!==chunkIdx||curIdx===-1);
+  if(chunkChanged)loadChunk(target.ci,false);
+  if(READING.demo){demoT=target.start;}
+  else{
+    if(chunkChanged)pendingSeek=target.start;
+    try{audio.currentTime=target.start;}catch(e){}
+  }
+  setNow(i);centerOn(target.el);
+  if(wasPlaying)startPlayback();
+}
+nextBtn.addEventListener("click",()=>goSentence(curIdx+1));
+audio.addEventListener("loadedmetadata",()=>{
+  if(pendingSeek!=null){audio.currentTime=pendingSeek;pendingSeek=null;}
+});
 playBtn.addEventListener("click",()=>{
   if(playing){pausePlayback();return;}
   if(curIdx===-1)loadChunk(0,false);
